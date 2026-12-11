@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                var autoScrollMusic by remember { mutableStateOf(preferences.getBoolean("auto_scroll_music", false)) }
                 var autoScroll by remember { mutableStateOf(preferences.getBoolean("auto_scroll", false)) }
                 var selectedApps by remember { mutableStateOf(preferences.getStringSet("auto_scroll_apps", emptySet())!!.toSet()) }
                 var showApps by remember { mutableStateOf(false) }
@@ -264,7 +265,7 @@ class MainActivity : ComponentActivity() {
 
                         Text(
                             text = if (scrollContinuation) {
-                                "Основная надпись продолжает движение. Например, CUP → CUPSIZE."
+                                "Основная надпись продолжает движение и плавно возвращается справа. Например, CUP → CUPSIZE → CUP."
                             } else {
                                 "Текст начинает прокручиваться с правого края."
                             },
@@ -274,6 +275,11 @@ class MainActivity : ComponentActivity() {
                         HorizontalDivider()
 
                         Text("Автоматическая прокрутка", style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Прокрутка при воспроизведении музыки", modifier = Modifier.weight(1f))
+                            Switch(checked = autoScrollMusic, onCheckedChange = { autoScrollMusic = it; saved = false })
+                        }
+                        Text("Пока играет музыка, в том числе при выключенном экране, если Glyph Toy активен.", style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Auto Scroll Apps", modifier = Modifier.weight(1f))
                             Switch(checked = autoScroll, onCheckedChange = { autoScroll = it; saved = false })
@@ -302,6 +308,7 @@ class MainActivity : ComponentActivity() {
                         Button(
                             onClick = {
                                 preferences.edit()
+                                    .putBoolean("auto_scroll_music", autoScrollMusic)
                                     .putBoolean("auto_scroll", autoScroll)
                                     .putStringSet("auto_scroll_apps", selectedApps)
                                     .putString("static_text", staticText)
