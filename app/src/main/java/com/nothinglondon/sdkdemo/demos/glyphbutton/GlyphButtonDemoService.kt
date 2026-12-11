@@ -1,6 +1,7 @@
 package com.nothinglondon.sdkdemo.demos.glyphbutton
 
 import android.content.Context
+import android.media.AudioManager
 import android.app.usage.UsageStatsManager
 import android.app.usage.UsageEvents
 import android.os.PowerManager
@@ -59,6 +60,7 @@ class GlyphButtonDemoService : GlyphMatrixService("GlyphText"), SensorEventListe
         autoJob = null
         val prefs = context.getSharedPreferences("glyph_settings", Context.MODE_PRIVATE)
         val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         foregroundPackage = null
@@ -79,8 +81,10 @@ class GlyphButtonDemoService : GlyphMatrixService("GlyphText"), SensorEventListe
                     } catch (_: SecurityException) { foregroundPackage = null }
                 } else foregroundPackage = null
                 lastEventTime = now
-                val active = enabled && power.isInteractive && !keyguard.isKeyguardLocked &&
+                val appActive = enabled && power.isInteractive && !keyguard.isKeyguardLocked &&
                     prefs.getStringSet("auto_scroll_apps", emptySet())?.contains(foregroundPackage) == true
+                val musicActive = prefs.getBoolean("auto_scroll_music", false) && audio.isMusicActive
+                val active = appActive || musicActive
                 if (active && !isPressed && animationJob?.isActive != true && autoJob?.isActive != true) {
                     dimJob?.cancel()
                     stopLightSensor()
@@ -296,6 +300,8 @@ class GlyphButtonDemoService : GlyphMatrixService("GlyphText"), SensorEventListe
 
         dimJob?.cancel()
         stopLightSensor()
+        autoJob?.cancel()
+        autoJob = null
         animationJob?.cancel()
         isDimmed = false
 
@@ -319,19 +325,21 @@ class GlyphButtonDemoService : GlyphMatrixService("GlyphText"), SensorEventListe
                 val tailPadding =
                     (25 - nextLetterX).coerceAtLeast(0)
 
-                val totalWidth =
-                    getTextWidth(fullText) + tailPadding
-
-                for (offset in 0..(firstX + totalWidth)) {
-
+                // Append the original text and stop exactly at its initial position.
+                val returnGap = (25 - getTextWidth(prefix)) / 2
+                val loopText = fullText + prefix
+                val returnX = firstX + getTextWidth(fullText) + tailPadding + getLetterSpacing() + returnGap
+                val endOffset = returnX - firstX
+                for (offset in 0..endOffset) {
                     drawText(
-                        text = fullText,
+                        text = loopText,
                         startX = firstX - offset,
                         brightness = FULL_BRIGHTNESS,
                         gapAfterIndex = prefix.length - 1,
-                        extraGap = tailPadding
+                        extraGap = tailPadding,
+                        secondGapAfterIndex = fullText.length - 1,
+                        secondExtraGap = returnGap
                     )
-
                     delay(70)
                 }
 
@@ -762,7 +770,9 @@ class GlyphButtonDemoService : GlyphMatrixService("GlyphText"), SensorEventListe
         startX: Int,
         brightness: Int,
         gapAfterIndex: Int = -1,
-        extraGap: Int = 0
+        extraGap: Int = 0,
+        secondGapAfterIndex: Int = -1,
+        secondExtraGap: Int = 0
     ) {
 
         if (!isConnected) return
@@ -811,6 +821,7 @@ class GlyphButtonDemoService : GlyphMatrixService("GlyphText"), SensorEventListe
             if (index == gapAfterIndex) {
                 cursorX += extraGap
             }
+            if (index == secondGapAfterIndex) cursorX += secondExtraGap
         }
 
         glyphMatrixManager?.setMatrixFrame(frame)
